@@ -29,9 +29,9 @@ jobs:
         with:
           path: |
             ~/.buildozer
-          key: buildozer-android-v4-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-android-v5-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            buildozer-android-v4-
+            buildozer-android-v5-
 
       - name: Install system dependencies
         run: |
@@ -46,15 +46,21 @@ jobs:
       - name: Ensure Android SDK build-tools and aidl exist
         run: |
           SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
-          mkdir -p "$SDK_DIR"
-          if [ ! -x "$SDK_DIR/build-tools/33.0.2/aidl" ]; then
-            rm -rf "$SDK_DIR/build-tools"
-            yes | buildozer android debug --sdk || true
-            CMDLINE_TOOLS=$(find "$SDK_DIR" -name "sdkmanager" 2>/dev/null | head -n 1)
-            if [ -n "$CMDLINE_TOOLS" ]; then
-              yes | "$CMDLINE_TOOLS" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-33" "build-tools;33.0.2"
-            fi
-          fi
+          mkdir -p "$SDK_DIR/cmdline-tools"
+          cd /tmp
+          curl -fsSL -o cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
+          unzip -qo cmdline-tools.zip -d "$SDK_DIR/cmdline-tools"
+          rm -rf "$SDK_DIR/cmdline-tools/latest"
+          mv "$SDK_DIR/cmdline-tools/cmdline-tools" "$SDK_DIR/cmdline-tools/latest"
+
+          SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null || true
+          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-33" "build-tools;33.0.2"
+          set -o pipefail
+
+          mkdir -p "$SDK_DIR/tools/bin"
+          ln -sf "$SDKMANAGER" "$SDK_DIR/tools/bin/sdkmanager"
           ls -la "$SDK_DIR/build-tools/33.0.2/aidl"
 
       - name: Build APK
