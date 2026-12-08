@@ -27,7 +27,8 @@ jobs:
           path: |
             ~/.buildozer
             ~/.android
-          key: buildozer-cache-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-sdk-v3-${{ hashFiles('buildozer.spec') }}
+        
           restore-keys: |
             buildozer-cache-${{ runner.os }}-
 
