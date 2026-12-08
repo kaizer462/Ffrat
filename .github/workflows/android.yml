@@ -2,18 +2,15 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ "main" ]
   workflow_dispatch:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
-    env:
-      JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
-      PATH: /usr/lib/jvm/java-17-openjdk-amd64/bin:/usr/bin:/bin
+    runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout code
         uses: actions/checkout@v4
 
       - name: Set up Python 3.11
@@ -21,45 +18,52 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
       - name: Cache Buildozer and Android SDK
         uses: actions/cache@v4
         with:
           path: |
             ~/.buildozer
-            ~/.android
-          key: buildozer-sdk-v3-${{ hashFiles('buildozer.spec') }}
-        
+          key: buildozer-android-v4-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            buildozer-cache-${{ runner.os }}-
+            buildozer-android-v4-
 
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            git zip unzip openjdk-17-jdk autoconf libtool pkg-config \
-            zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 \
-            cmake libffi-dev libssl-dev automake libltdl-dev curl
+          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
 
       - name: Install Buildozer and Cython
         run: |
-          python -m pip install --upgrade pip
-          pip install --upgrade buildozer "cython<3.0" virtualenv setuptools wheel
+          pip install --upgrade pip setuptools wheel
+          pip install cython==0.29.36 buildozer
 
-      - name: Build debug APK with Buildozer
+      - name: Ensure Android SDK build-tools and aidl exist
         run: |
-          set -o pipefail
-          buildozer android debug 2>&1 | tee buildozer.log
-          code=${PIPESTATUS[0]}
-          if [ "$code" -ne 0 ]; then
-            echo "========== REAL ERROR (LAST 80 LINES) =========="
-            tail -n 80 buildozer.log
-            exit "$code"
+          SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
+          mkdir -p "$SDK_DIR"
+          if [ ! -x "$SDK_DIR/build-tools/33.0.2/aidl" ]; then
+            rm -rf "$SDK_DIR/build-tools"
+            yes | buildozer android debug --sdk || true
+            CMDLINE_TOOLS=$(find "$SDK_DIR" -name "sdkmanager" 2>/dev/null | head -n 1)
+            if [ -n "$CMDLINE_TOOLS" ]; then
+              yes | "$CMDLINE_TOOLS" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-33" "build-tools;33.0.2"
+            fi
           fi
+          ls -la "$SDK_DIR/build-tools/33.0.2/aidl"
+
+      - name: Build APK
+        run: |
+          buildozer android debug
 
       - name: Upload APK artifact
-        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: remote-device-manager
+          name: android-apk
           path: bin/*.apk
           
