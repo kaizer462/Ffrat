@@ -29,21 +29,21 @@ jobs:
         with:
           path: |
             ~/.buildozer
-          key: buildozer-android-u24-v6-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-android-u24-clean-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            buildozer-android-u24-v6-
+            buildozer-android-u24-clean-
 
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev cmake libffi-dev libssl-dev
+          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev cmake libffi-dev libssl-dev lld
 
       - name: Install Buildozer and Cython
         run: |
           pip install --upgrade pip setuptools wheel
-          pip install cython==0.29.36 buildozer
+          pip install "cython<3.0" buildozer
 
-      - name: Ensure Android SDK build-tools and aidl exist
+      - name: Setup Android SDK and build-tools
         run: |
           SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
           mkdir -p "$SDK_DIR/cmdline-tools"
@@ -64,8 +64,10 @@ jobs:
           ls -la "$SDK_DIR/build-tools/33.0.2/aidl"
 
       - name: Build APK
+        env:
+          PYTHONUNBUFFERED: "1"
         run: |
-          buildozer android debug
+          yes | buildozer android debug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
