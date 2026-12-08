@@ -6,6 +6,9 @@ source.dir = .
 source.include_exts = py,png,jpg,kv
 version = 1.0
 requirements = python3,kivy
+android.api = 33
+android.minapi = 21
+android.ndk = 25b
 orientation = portrait
 fullscreen = 0
 
