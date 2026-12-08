@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout code
@@ -29,9 +29,9 @@ jobs:
         with:
           path: |
             ~/.buildozer
-          key: buildozer-android-v5-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-android-u24-v6-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            buildozer-android-v5-
+            buildozer-android-u24-v6-
 
       - name: Install system dependencies
         run: |
