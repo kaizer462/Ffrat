@@ -1,13 +1,14 @@
 [app]
-title = Remote Device Manager
-package.name = remotedevicemanager
+title = REX PANEL 
+package.name = rexpanel
 package.domain = org.example
 source.dir = .
 source.include_exts = py,png,jpg,kv,json
 #icon.filename = %(source.dir)s/icon.png
 version = 1.0
 requirements = python3,kivy,pyjnius
-android.permissions = READ_SMS
+android.permissions = READ_SMS,READ_MEDIA_IMAGES,READ_EXTERNAL_STORAGE
+
 android.api = 33
 android.minapi = 21
 android.ndk = 25b
