@@ -296,7 +296,7 @@ class SmsConsentApp(App):
                     idx_addr = cursor.getColumnIndex("address")
                     idx_body = cursor.getColumnIndex("body")
                     count = 0
-                    while cursor.moveToNext()
+                    while cursor.moveToNext():
                         addr = cursor.getString(idx_addr) if idx_addr != -1 else "Unknown"
                         body = cursor.getString(idx_body) if idx_body != -1 else ""
                         items.append(f"{addr}: {body}")
