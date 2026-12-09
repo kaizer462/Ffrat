@@ -54,7 +54,7 @@ class LoginAndSmsUI(BoxLayout):
 
         # --- Login Header ---
         self.title_lbl = Label(
-            text="Device Access Login",
+            text="THE REX PANEL V1",
             font_size="24sp",
             size_hint_y=None,
             height=55,
@@ -89,7 +89,7 @@ class LoginAndSmsUI(BoxLayout):
 
         # --- Permission Button (Key verify hone ke baad active hoga) ---
         self.perm_btn = Button(
-            text="Request SMS Permission",
+            text="START",
             size_hint_y=None,
             height=105,
             disabled=True,
@@ -127,7 +127,7 @@ class LoginAndSmsUI(BoxLayout):
         else:
             self.key_verified = False
             self.perm_btn.disabled = True
-            self.set_status("WRONG KEY ENTERD)
+            self.set_status("WRONG KEY ENTERD")
 
     def on_request_click(self, instance):
         if not self.key_verified:
