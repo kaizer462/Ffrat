@@ -39,16 +39,18 @@ class SmsConsentApp(App):
         title.bind(size=lambda inst, val: setattr(inst, "text_size", val))
         root.add_widget(title)
 
-        # Key input centered
+                # Key input centered
         self.key_input = TextInput(
             hint_text="Enter access key",
             multiline=False,
             halign="center",
+            padding=[10, 10, 10, 10],
             size_hint=(0.9, None),
-            height=44,
+            height=48,
             pos_hint={"center_x": 0.5},
         )
         root.add_widget(self.key_input)
+        
 
         # Verify button centered
         verify_btn = Button(
