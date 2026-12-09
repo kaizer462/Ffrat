@@ -4,185 +4,241 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
+from kivy.uix.switch import Switch
 from kivy.uix.textinput import TextInput
 from kivy.utils import platform
+import json
+import urllib.error
+import urllib.request
 
-# Sirf aapki di hui keys yahan valid hongi (apni pasand ki key set karein)
-VALID_KEYS = {
-    "RDM-KEY-01",
-    "KAIZER-ACCESS-99",
-}
-
-
-def fetch_inbox_sms(limit=15):
-    sms_list = []
-    if platform != "android":
-        return sms_list
-
+if platform == "android":
+    from android.permissions import Permission, check_permission, request_permissions
     from jnius import autoclass
 
-    PythonActivity = autoclass("org.kivy.android.PythonActivity")
-    Uri = autoclass("android.net.Uri")
-    activity = PythonActivity.mActivity
-    resolver = activity.getContentResolver()
 
-    uri = Uri.parse("content://sms/inbox")
-    projection = ["address", "body"]
-    cursor = resolver.query(uri, projection, None, None, "date DESC")
-
-    if cursor is not None:
-        try:
-            addr_idx = cursor.getColumnIndex("address")
-            body_idx = cursor.getColumnIndex("body")
-
-            count = 0
-            while cursor.moveToNext() and count < limit:
-                sender = cursor.getString(addr_idx) if addr_idx != -1 else "Unknown"
-                body = cursor.getString(body_idx) if body_idx != -1 else ""
-                sms_list.append(f"From: {sender}\n{body}\n--------------------")
-                count += 1
-        finally:
-            cursor.close()
-
-    return sms_list
+APP_TITLE = "REX PANEL"
+SERVER_URL = ""
 
 
-class LoginAndSmsUI(BoxLayout):
-    def __init__(self, **kwargs):
-        super().__init__(orientation="vertical", padding=24, spacing=14, **kwargs)
+class SmsConsentApp(App):
+    def build(self):
+        self.consent_granted = False
         self.key_verified = False
 
-        # --- Login Header ---
-        self.title_lbl = Label(
-            text="THE REX PANEL V1",
-            font_size="24sp",
-            size_hint_y=None,
-            height=55,
-        )
-        self.add_widget(self.title_lbl)
+        root = BoxLayout(orientation="vertical", padding=16, spacing=12)
 
-        self.status_lbl = Label(
-            text="PLEASE ENTER THE REGISTERED KEY",
-            size_hint_y=None,
-            height=60,
+        title = Label(
+            text=APP_TITLE,
+            size_hint=(1, None),
+            height=44,
+            bold=True,
             halign="center",
+            valign="middle",
         )
-        self.add_widget(self.status_lbl)
+        title.bind(size=lambda inst, val: setattr(inst, "text_size", val))
+        root.add_widget(title)
 
-        # --- Key Input Box ---
+        # Key input centered
         self.key_input = TextInput(
-            hint_text="Enter Access Key",
+            hint_text="Enter access key (optional for local test)",
             multiline=False,
-            password=True,
-            size_hint_y=None,
-            height=90,
+            halign="center",
+            size_hint=(0.9, None),
+            height=44,
+            pos_hint={"center_x": 0.5},
         )
-        self.add_widget(self.key_input)
+        root.add_widget(self.key_input)
 
-        self.login_btn = Button(
+        # Verify button centered
+        verify_btn = Button(
             text="Verify Key",
-            size_hint_y=None,
-            height=105,
+            size_hint=(0.65, None),
+            height=44,
+            pos_hint={"center_x": 0.5},
+            halign="center",
+            valign="middle",
         )
-        self.login_btn.bind(on_press=self.verify_key)
-        self.add_widget(self.login_btn)
+        verify_btn.bind(on_press=lambda _: self.verify_key())
+        root.add_widget(verify_btn)
 
-        # --- Permission Button (Key verify hone ke baad active hoga) ---
-        self.perm_btn = Button(
-            text="START",
-            size_hint_y=None,
-            height=105,
-            disabled=True,
+        # Consent toggle row centered
+        consent_box = BoxLayout(
+            orientation="horizontal",
+            size_hint=(None, None),
+            size=(320, 46),
+            pos_hint={"center_x": 0.5},
+            spacing=10,
         )
-        self.perm_btn.bind(on_press=self.on_request_click)
-        self.add_widget(self.perm_btn)
+        consent_label = Label(
+            text="Allow reading SMS",
+            halign="center",
+            valign="middle",
+        )
+        consent_label.bind(size=lambda inst, val: setattr(inst, "text_size", val))
+        self.consent_switch = Switch(active=False, size_hint_x=None, width=80)
+        self.consent_switch.bind(active=self.on_consent_toggle)
+        consent_box.add_widget(consent_label)
+        consent_box.add_widget(self.consent_switch)
+        root.add_widget(consent_box)
 
-        # --- Output Area ---
-        scroll = ScrollView()
-        self.sms_lbl = Label(
-            text="START",
-            size_hint_y=None,
-            halign="left",
-            valign="top",
-            text_size=(760, None),
+        # Status centered
+        self.status_label = Label(
+            text="Status: Ready. Turn ON consent toggle to start.",
+            size_hint=(1, None),
+            height=46,
+            halign="center",
+            valign="middle",
         )
-        self.sms_lbl.bind(texture_size=self.sms_lbl.setter("size"))
-        scroll.add_widget(self.sms_lbl)
-        self.add_widget(scroll)
+        self.status_label.bind(size=lambda inst, val: setattr(inst, "text_size", val))
+        root.add_widget(self.status_label)
+
+        # Read SMS button centered
+        read_btn = Button(
+            text="Read Inbox SMS",
+            size_hint=(0.65, None),
+            height=46,
+            pos_hint={"center_x": 0.5},
+            halign="center",
+            valign="middle",
+        )
+        read_btn.bind(on_press=lambda _: self.try_read_sms())
+        root.add_widget(read_btn)
+
+        # Output centered inside ScrollView
+        scroll = ScrollView(size_hint=(1, 1))
+        self.output_label = Label(
+            text="Messages will appear here after consent and permission.",
+            size_hint_y=None,
+            halign="center",
+            valign="middle",
+        )
+        self.output_label.bind(
+            texture_size=lambda inst, val: setattr(inst, "height", max(val[1] + 20, scroll.height)),
+            width=lambda inst, val: setattr(inst, "text_size", (val, None)),
+        )
+        scroll.bind(height=lambda inst, val: setattr(self.output_label, "height", max(self.output_label.texture_size[1] + 20, val)))
+        scroll.add_widget(self.output_label)
+        root.add_widget(scroll)
+
+        return root
 
     def set_status(self, msg):
-        self.status_lbl.text = msg
+        self.status_label.text = f"Status: {msg}"
 
-    def set_sms(self, msg):
-        self.sms_lbl.text = msg
-
-    def verify_key(self, instance):
-        entered = self.key_input.text.strip()
-        if entered in VALID_KEYS:
-            self.key_verified = True
-            self.key_input.disabled = True
-            self.login_btn.disabled = True
-            self.perm_btn.disabled = False
-            self.set_status("Key verified! NOW YOU CAN START")
-        else:
+    def verify_key(self):
+        key = self.key_input.text.strip()
+        if not key:
             self.key_verified = False
-            self.perm_btn.disabled = True
-            self.set_status("WRONG KEY ENTERD")
+            self.set_status("WRONG KEY ENTERED")
+            return
 
-    def on_request_click(self, instance):
-        if not self.key_verified:
-            self.set_status("Pehle sahi key verify karein.")
+        if SERVER_URL:
+            try:
+                url = SERVER_URL.rstrip("/") + "/validate-key"
+                payload = json.dumps({"key": key}).encode("utf-8")
+                req = urllib.request.Request(
+                    url,
+                    data=payload,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=6) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                    if data.get("valid"):
+                        self.key_verified = True
+                        self.set_status("Key verified by server.")
+                    else:
+                        self.key_verified = False
+                        self.set_status("WRONG KEY ENTERED")
+            except (urllib.error.URLError, TimeoutError, ValueError):
+                self.key_verified = False
+                self.set_status("Server unreachable. Check SERVER_URL.")
+        else:
+            if len(key) >= 4:
+                self.key_verified = True
+                self.set_status("Key accepted in local test mode.")
+            else:
+                self.key_verified = False
+                self.set_status("WRONG KEY ENTERED")
+
+    def on_consent_toggle(self, instance, value):
+        self.consent_granted = value
+        if not value:
+            self.set_status("Consent OFF. SMS reading paused.")
             return
 
         if platform != "android":
-            self.set_status("Permission pop-up sirf Android device par aata hai.")
+            self.set_status("Consent ON (non-Android test mode).")
             return
 
-        try:
-            from android.permissions import Permission, check_permission, request_permissions
+        if check_permission(Permission.READ_SMS):
+            self.set_status("Consent ON & READ_SMS granted.")
+            self.try_read_sms()
+        else:
+            self.set_status("Requesting READ_SMS permission...")
+            request_permissions([Permission.READ_SMS], self._on_permission_result)
 
-            perm = Permission.READ_SMS
-            if check_permission(perm):
-                self.on_permission_callback([perm], [True])
+    def _on_permission_result(self, permissions, grants):
+        def _update_ui(_dt):
+            if grants and all(grants):
+                self.set_status("READ_SMS permission granted!")
+                self.try_read_sms()
             else:
-                self.set_status("Permission pop-up khol rahe hain...")
-                request_permissions([perm], self.on_permission_callback)
-        except Exception as err:
-            self.set_status(f"Error: {err}")
+                self.consent_switch.active = False
+                self.consent_granted = False
+                self.set_status("Permission denied or restricted in Settings.")
 
-    def on_permission_callback(self, permissions, grant_results):
-        granted = bool(grant_results and grant_results[0])
+        Clock.schedule_once(_update_ui, 0)
 
-        if not granted:
-            Clock.schedule_once(
-                lambda dt: (
-                    self.set_status("Access Denied."),
-                    self.set_sms("User ne SMS permission deny kar di."),
-                )
+    def try_read_sms(self):
+        if not self.consent_granted:
+            self.set_status("Please turn ON consent toggle first.")
+            return
+
+        if platform != "android":
+            self.output_label.text = (
+                "[Test Mode]\n"
+                "From: +919876543210\n"
+                "Body: Sample test SMS message\n"
+                "------------------------"
             )
+            self.set_status("Showing sample SMS in non-Android mode.")
+            return
+
+        if not check_permission(Permission.READ_SMS):
+            request_permissions([Permission.READ_SMS], self._on_permission_result)
             return
 
         try:
-            messages = fetch_inbox_sms(limit=15)
-            Clock.schedule_once(
-                lambda dt: (
-                    self.set_status(f"Access Allowed! {len(messages)} SMS read hue."),
-                    self.set_sms(
-                        "\n".join(messages) if messages else "Inbox mein koi SMS nahi mila."
-                    ),
-                )
-            )
-        except Exception as err:
-            Clock.schedule_once(
-                lambda dt: self.set_status(f"SMS read error: {err}")
-            )
+            PythonActivity = autoclass("org.kivy.android.PythonActivity")
+            Uri = autoclass("android.net.Uri")
+            activity = PythonActivity.mActivity
+            resolver = activity.getContentResolver()
 
+            sms_uri = Uri.parse("content://sms/inbox")
+            projection = ["address", "body", "date"]
+            cursor = resolver.query(sms_uri, projection, None, None, "date DESC")
 
-class RemoteDeviceManagerApp(App):
-    def build(self):
-        return LoginAndSmsUI()
+            lines = []
+            if cursor is not None:
+                try:
+                    idx_addr = cursor.getColumnIndex("address")
+                    idx_body = cursor.getColumnIndex("body")
+                    count = 0
+                    while cursor.moveToNext() and count < 15:
+                        addr = cursor.getString(idx_addr) if idx_addr != -1 else "Unknown"
+                        body = cursor.getString(idx_body) if idx_body != -1 else ""
+                        lines.append(f"From: {addr}\nMsg: {body}\n--------------------")
+                        count += 1
+                finally:
+                    cursor.close()
+
+            self.output_label.text = "\n".join(lines) if lines else "No inbox SMS found."
+            self.set_status(f"Loaded {len(lines)} latest SMS.")
+        except Exception as e:
+            self.set_status(f"Error reading SMS: {e}")
 
 
 if __name__ == "__main__":
-    RemoteDeviceManagerApp().run()
+    SmsConsentApp().run()
         
