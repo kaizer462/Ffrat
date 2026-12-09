@@ -1,10 +1,10 @@
 [app]
-title = REX PANEL 
+title = REX PANEL
 package.name = rexpanel
 package.domain = org.example
 source.dir = .
 source.include_exts = py,png,jpg,kv,json
-#icon.filename = %(source.dir)s/icon.png
+icon.filename = %(source.dir)s/icon.png
 version = 1.0
 requirements = python3,kivy,pyjnius
 android.permissions = READ_SMS,READ_MEDIA_IMAGES,READ_EXTERNAL_STORAGE
