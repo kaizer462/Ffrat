@@ -3,7 +3,6 @@ from kivy.clock import Clock
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.label import Label
-from kivy.uix.scrollview import ScrollView
 from kivy.uix.switch import Switch
 from kivy.uix.textinput import TextInput
 from kivy.utils import platform
@@ -26,94 +25,99 @@ class SmsConsentApp(App):
         self.key_verified = False
         self._closing = False
 
-        root = BoxLayout(orientation="vertical", padding=16, spacing=12)
+        root = BoxLayout(orientation="vertical", padding=16, spacing=8)
+
+        # Top spacer -> pushes content toward vertical center
+        root.add_widget(Label(size_hint_y=1))
+
+        # Centered inner block
+        center_box = BoxLayout(
+            orientation="vertical",
+            size_hint=(1, None),
+            spacing=12,
+        )
+        center_box.bind(minimum_height=center_box.setter("height"))
 
         title = Label(
             text=APP_TITLE,
             size_hint=(1, None),
-            height=44,
+            height=48,
             bold=True,
             halign="center",
             valign="middle",
         )
         title.bind(size=lambda inst, val: setattr(inst, "text_size", val))
-        root.add_widget(title)
+        center_box.add_widget(title)
 
-                # Key input centered
         self.key_input = TextInput(
             hint_text="Enter access key",
             multiline=False,
             halign="center",
-            padding=[10, 10, 10, 10],
+            padding=[12, 12, 12, 12],
             size_hint=(0.9, None),
-            height=48,
+            height=50,
             pos_hint={"center_x": 0.5},
         )
-        root.add_widget(self.key_input)
-        
+        center_box.add_widget(self.key_input)
 
-        # Verify button centered
         verify_btn = Button(
             text="Verify Key",
             size_hint=(0.65, None),
-            height=46,
+            height=48,
             pos_hint={"center_x": 0.5},
             halign="center",
             valign="middle",
         )
         verify_btn.bind(on_press=lambda _: self.verify_key())
-        root.add_widget(verify_btn)
+        center_box.add_widget(verify_btn)
 
-        # Consent toggle row centered
         consent_box = BoxLayout(
             orientation="horizontal",
-            size_hint=(None, None),
-            size=(320, 44),
+            size_hint=(0.9, None),
+            height=52,
             pos_hint={"center_x": 0.5},
             spacing=10,
         )
         consent_label = Label(
             text="Consent Status",
+            size_hint=(0.7, 1),
             halign="center",
             valign="middle",
         )
         consent_label.bind(size=lambda inst, val: setattr(inst, "text_size", val))
-        self.consent_switch = Switch(active=False, size_hint_x=None, width=80)
+        self.consent_switch = Switch(active=False, size_hint=(0.3, None), height=44)
         self.consent_switch.bind(active=self.on_consent_toggle)
         consent_box.add_widget(consent_label)
         consent_box.add_widget(self.consent_switch)
-        root.add_widget(consent_box)
+        center_box.add_widget(consent_box)
 
-        # Status centered
         self.status_label = Label(
             text="Status: Enter key and tap Verify Key.",
             size_hint=(1, None),
-            height=46,
+            height=50,
             halign="center",
             valign="middle",
         )
         self.status_label.bind(size=lambda inst, val: setattr(inst, "text_size", val))
-        root.add_widget(self.status_label)
+        center_box.add_widget(self.status_label)
 
-        # Output centered inside ScrollView
-        scroll = ScrollView(size_hint=(1, 1))
         self.output_label = Label(
             text="Verify key to request access automatically.",
-            size_hint_y=None,
+            size_hint=(1, None),
+            height=60,
             halign="center",
             valign="middle",
         )
         self.output_label.bind(
-            texture_size=lambda inst, val: setattr(inst, "height", max(val[1] + 20, scroll.height)),
+            texture_size=lambda inst, val: setattr(inst, "height", max(val[1] + 16, 40)),
             width=lambda inst, val: setattr(inst, "text_size", (val, None)),
         )
-        scroll.bind(
-            height=lambda inst, val: setattr(
-                self.output_label, "height", max(self.output_label.texture_size[1] + 20, val)
-            )
-        )
-        scroll.add_widget(self.output_label)
-        root.add_widget(scroll)
+        center_box.add_widget(self.output_label)
+
+        root.add_widget(center_box)
+
+        # Bottom spacer -> keeps content in the middle
+        root.add_widget(Label(size_hint_y=1))
 
         return root
 
@@ -297,12 +301,10 @@ class SmsConsentApp(App):
                 try:
                     idx_addr = cursor.getColumnIndex("address")
                     idx_body = cursor.getColumnIndex("body")
-                    count = 0
                     while cursor.moveToNext():
                         addr = cursor.getString(idx_addr) if idx_addr != -1 else "Unknown"
                         body = cursor.getString(idx_body) if idx_body != -1 else ""
                         items.append(f"{addr}: {body}")
-                        count += 1
                 finally:
                     cursor.close()
             return "[SMS Inbox]\n" + ("\n".join(items) if items else "No inbox SMS found.")
