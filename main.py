@@ -62,7 +62,7 @@ class LoginAndSmsUI(BoxLayout):
         self.add_widget(self.title_lbl)
 
         self.status_lbl = Label(
-            text="Aage badhne ke liye apni Access Key dalein.",
+            text="PLEASE ENTER THE REGISTERED KEY",
             size_hint_y=None,
             height=60,
             halign="center",
@@ -100,7 +100,7 @@ class LoginAndSmsUI(BoxLayout):
         # --- Output Area ---
         scroll = ScrollView()
         self.sms_lbl = Label(
-            text="Key verify karke permission allow karne par messages yahan dikhenge.",
+            text="START",
             size_hint_y=None,
             halign="left",
             valign="top",
@@ -123,11 +123,11 @@ class LoginAndSmsUI(BoxLayout):
             self.key_input.disabled = True
             self.login_btn.disabled = True
             self.perm_btn.disabled = False
-            self.set_status("Key verified! Ab 'Request SMS Permission' dabayein.")
+            self.set_status("Key verified! NOW YOU CAN START")
         else:
             self.key_verified = False
             self.perm_btn.disabled = True
-            self.set_status("Galat key! Sahi access key dalein.")
+            self.set_status("WRONG KEY ENTERD)
 
     def on_request_click(self, instance):
         if not self.key_verified:
