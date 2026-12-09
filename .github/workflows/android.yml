@@ -29,14 +29,14 @@ jobs:
         with:
           path: |
             ~/.buildozer
-          key: buildozer-android-u24-clean-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-android-u24-libffi-v1-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            buildozer-android-u24-clean-
+            buildozer-android-u24-libffi-v1-
 
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev cmake libffi-dev libssl-dev lld
+          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf automake libtool libltdl-dev pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev cmake libffi-dev libssl-dev lld
 
       - name: Install Buildozer and Cython
         run: |
@@ -66,8 +66,9 @@ jobs:
       - name: Build APK
         env:
           PYTHONUNBUFFERED: "1"
+          ACLOCAL_PATH: "/usr/share/aclocal"
         run: |
-          yes | buildozer android debug
+          buildozer android debug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
