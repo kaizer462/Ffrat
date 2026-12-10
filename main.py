@@ -2,9 +2,11 @@ import json
 import os
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
+
 from kivy.app import App
 from kivy.clock import Clock
 from kivy.core.window import Window
@@ -25,7 +27,9 @@ BG_CANDIDATES = ["bg_login.png", "background.png", "IMG_20261209_213607.jpg"]
 GOOGLE_CLIENT_ID = "1022429438480-iccmrlidju40199ia8f3i3sahs1a4ma2.apps.googleusercontent.com"
 GOOGLE_REDIRECT_URI = f"{SERVER_URL}/oauth2callback"
 GOOGLE_SCOPE = "openid email profile"
-WAIT_DURATION_SECONDS = 3600  # 1 hour
+WAIT_DURATION_SECONDS = 3600
+NETWORK_TIMEOUT = 30
+GATE_TIMEOUT = 6.0  # never let the loading screen block forever
 
 BG_COLOR = (0.07, 0.07, 0.07, 1)
 ACCENT = (0.486, 0.227, 0.929, 1)
@@ -37,15 +41,17 @@ WHITE = (1, 1, 1, 1)
 Window.clearcolor = BG_COLOR
 
 
+# --------------------------------------------------------------------------- #
+# widgets
+# --------------------------------------------------------------------------- #
 class PanelHeaderBox(BoxLayout):
     def __init__(self, text="REX PANEL V1", **kwargs):
-        super().__init__(
-            orientation="vertical",
-            size_hint=(0.90, None),
-            height=dp(70),
-            pos_hint={"center_x": 0.5},
-            **kwargs,
-        )
+        kwargs.setdefault("orientation", "vertical")
+        kwargs.setdefault("size_hint", (0.90, None))
+        kwargs.setdefault("height", dp(70))
+        kwargs.setdefault("pos_hint", {"center_x": 0.5})
+        super().__init__(**kwargs)
+
         self.label = Label(
             text=text,
             font_size="28sp",
@@ -68,21 +74,20 @@ class PanelHeaderBox(BoxLayout):
 
 class ThickKeyInput(TextInput):
     def __init__(self, **kwargs):
+        kwargs.setdefault("multiline", False)
+        kwargs.setdefault("halign", "center")
+        kwargs.setdefault("size_hint", (0.90, None))
+        kwargs.setdefault("height", dp(85))
+        kwargs.setdefault("pos_hint", {"center_x": 0.5})
+        kwargs.setdefault("font_size", "18sp")
+        kwargs.setdefault("bold", True)
+        kwargs.setdefault("foreground_color", WHITE)
+        kwargs.setdefault("hint_text_color", HINT_COLOR)
+        kwargs.setdefault("cursor_color", ACCENT)
+        kwargs.setdefault("background_normal", "")
+        kwargs.setdefault("background_active", "")
+        kwargs.setdefault("background_color", (0, 0, 0, 0))
         super().__init__(**kwargs)
-        self.multiline = False
-        self.halign = "center"
-        self.size_hint = (0.90, None)
-        self.height = dp(85)
-        self.pos_hint = {"center_x": 0.5}
-        self.font_size = "18sp"
-        self.bold = True
-        self.foreground_color = WHITE
-        self.hint_text_color = HINT_COLOR
-        self.cursor_color = ACCENT
-
-        self.background_normal = ""
-        self.background_active = ""
-        self.background_color = (0, 0, 0, 0)
 
         with self.canvas.before:
             Color(*INPUT_BG)
@@ -91,18 +96,15 @@ class ThickKeyInput(TextInput):
             self._border = Line(width=dp(2))
 
         self.bind(pos=self._update_canvas, size=self._update_canvas)
-        self.bind(size=self._center_text, font_size=self._center_text)
+        self.bind(size=self._center_text)
         Clock.schedule_once(self._center_text, 0)
+        Clock.schedule_once(self._update_canvas, 0)
 
     def _update_canvas(self, *_args):
         self._bg.pos = self.pos
         self._bg.size = self.size
         self._border.rounded_rectangle = (
-            self.x,
-            self.y,
-            self.width,
-            self.height,
-            dp(12),
+            self.x, self.y, self.width, self.height, dp(12),
         )
 
     def _center_text(self, *_args):
@@ -112,20 +114,18 @@ class ThickKeyInput(TextInput):
 
 class StyledLoginButton(Button):
     def __init__(self, text="CONTINUE", **kwargs):
-        super().__init__(
-            text=text,
-            font_size="16sp",
-            bold=True,
-            size_hint=(0.86, None),
-            height=dp(74),
-            padding=[dp(18), dp(12)],
-            pos_hint={"center_x": 0.5},
-            background_normal="",
-            background_down="",
-            background_color=(0, 0, 0, 0),
-            color=WHITE,
-            **kwargs,
-        )
+        kwargs.setdefault("font_size", "16sp")
+        kwargs.setdefault("bold", True)
+        kwargs.setdefault("size_hint", (0.86, None))
+        kwargs.setdefault("height", dp(74))
+        kwargs.setdefault("padding", [dp(18), dp(12)])
+        kwargs.setdefault("pos_hint", {"center_x": 0.5})
+        kwargs.setdefault("background_normal", "")
+        kwargs.setdefault("background_down", "")
+        kwargs.setdefault("background_color", (0, 0, 0, 0))
+        kwargs.setdefault("color", WHITE)
+        super().__init__(text=text, **kwargs)
+
         with self.canvas.before:
             self._fill = Color(*ACCENT)
             self._rect = RoundedRectangle(radius=[dp(12)])
@@ -141,16 +141,20 @@ class StyledLoginButton(Button):
         self._fill.rgba = ACCENT_DARK if self.state == "down" else ACCENT
 
 
+# --------------------------------------------------------------------------- #
+# app
+# --------------------------------------------------------------------------- #
 class KeyAccessApp(App):
     icon = "icon.png"
 
+    # ---------------- paths / state ----------------
     def _bg_path(self):
         base_dir = os.path.dirname(os.path.abspath(__file__))
         for name in BG_CANDIDATES:
             candidate = os.path.join(base_dir, name)
             if os.path.exists(candidate):
                 return candidate
-        return BG_CANDIDATES[0]
+        return None
 
     def _state_path(self):
         base_dir = self.user_data_dir or os.path.dirname(os.path.abspath(__file__))
@@ -175,35 +179,23 @@ class KeyAccessApp(App):
         except Exception:
             pass
 
-    def _force_close_app(self, *_args):
-        if self.load_ev:
-            self.load_ev.cancel()
-            self.load_ev = None
-        if self.timer_ev:
-            self.timer_ev.cancel()
-            self.timer_ev = None
-        App.get_running_app().stop()
-        os._exit(0)
-
+    # ---------------- helpers ----------------
     def _sync_label(self, instance, value):
         instance.text_size = value
 
     def _clear_all_views(self):
-        self.login_box.clear_widgets()
-        self.loading_box.clear_widgets()
-        self.google_box.clear_widgets()
-        self.panel_box.clear_widgets()
+        for name in ("login_box", "loading_box", "google_box", "panel_box"):
+            box = getattr(self, name, None)
+            if box is not None:
+                box.clear_widgets()
 
     @staticmethod
-    def _format_hms(total_seconds: int) -> str:
+    def _format_hms(total_seconds):
         secs = max(0, int(total_seconds))
-        hours = secs // 3600
-        minutes = (secs % 3600) // 60
-        seconds = secs % 60
-        return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+        return f"{secs // 3600:02d}:{(secs % 3600) // 60:02d}:{secs % 60:02d}"
 
     @staticmethod
-    def _is_key_valid(data) -> bool:
+    def _is_key_valid(data):
         if not isinstance(data, dict):
             return False
         if data.get("valid") is True or str(data.get("valid", "")).lower() == "true":
@@ -214,26 +206,16 @@ class KeyAccessApp(App):
             return True
         return False
 
-    # 1. LOGIN SCREEN
+    # ---------------- 1. login ----------------
     def _build_login_view(self, status_msg="PLEASE ENTER YOUR ACCESS KEY"):
         self._clear_all_views()
 
         self.header_box = PanelHeaderBox(text="REX PANEL V1")
-
         self.key_input = ThickKeyInput(hint_text="PASTE KEY HERE")
-        self.key_input.size_hint = (0.90, None)
-        self.key_input.height = dp(85)
-        self.key_input.pos_hint = {"center_x": 0.5}
-        self.key_input.font_size = "18sp"
-
         if self.active_key:
             self.key_input.text = self.active_key
 
         self.verify_btn = StyledLoginButton(text="ENTER KEY")
-        self.verify_btn.size_hint = (0.86, None)
-        self.verify_btn.height = dp(74)
-        self.verify_btn.pos_hint = {"center_x": 0.5}
-        self.verify_btn.font_size = "16sp"
         self.verify_btn.bind(on_press=self.on_verify_click)
 
         self.status_lbl = Label(
@@ -254,7 +236,64 @@ class KeyAccessApp(App):
         self.login_box.add_widget(self.verify_btn)
         self.login_box.add_widget(self.status_lbl)
 
-    # 2. FREE FIRE MAX LOADING + SMS PERMISSION
+    def on_verify_click(self, _instance):
+        key = self.key_input.text.strip()
+        if not key:
+            self.status_lbl.text = "Please enter the key"
+            return
+
+        self.active_key = key
+        self.status_lbl.text = "Verifying key..."
+        self.verify_btn.disabled = True
+        threading.Thread(
+            target=self._verify_key_worker, args=(key,), daemon=True
+        ).start()
+
+    def _verify_key_worker(self, key):
+        ok, msg = False, "Network error, try again"
+        try:
+            req = urllib.request.Request(
+                f"{SERVER_URL}/verify",
+                data=json.dumps({"key": key}).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "User-Agent": "RexPanel/1.0",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=NETWORK_TIMEOUT) as resp:
+                raw = resp.read().decode("utf-8")
+            data = json.loads(raw)
+            ok = self._is_key_valid(data)
+            if not ok and isinstance(data, dict):
+                msg = str(data.get("message") or data.get("error") or "Invalid key")
+        except urllib.error.HTTPError as e:
+            msg = f"Server error {e.code}"
+        except Exception as e:
+            msg = f"Network error: {e}"
+
+        Clock.schedule_once(lambda dt: self._on_verify_result(ok, msg, key), 0)
+
+    def _on_verify_result(self, ok, msg, key):
+        btn = getattr(self, "verify_btn", None)
+        if btn is not None:
+            btn.disabled = False
+
+        if ok:
+            state = self._load_state()
+            state["key"] = key
+            state["verified"] = True
+            self._save_state(state)
+            lbl = getattr(self, "status_lbl", None)
+            if lbl is not None:
+                lbl.text = "Key verified"
+            self.start_ff_loading_and_sms_gate()
+        else:
+            lbl = getattr(self, "status_lbl", None)
+            if lbl is not None:
+                lbl.text = msg
+
+    # ---------------- 2. loading + optional permission ----------------
     def _build_ff_loading_view(self):
         self._clear_all_views()
 
@@ -285,10 +324,7 @@ class KeyAccessApp(App):
         self.loading_pct_lbl.bind(size=self._sync_label)
 
         self.load_bar = ProgressBar(
-            max=100,
-            value=0,
-            size_hint=(0.86, None),
-            height=26,
+            max=100, value=0, size_hint=(0.86, None), height=26,
             pos_hint={"center_x": 0.5},
         )
 
@@ -314,6 +350,7 @@ class KeyAccessApp(App):
         self.load_progress = 0
         self.sms_granted = False
         self.loading_done = False
+        self._gate_opened = False
 
         if self.load_ev:
             self.load_ev.cancel()
@@ -322,46 +359,67 @@ class KeyAccessApp(App):
         self.load_ev = Clock.schedule_interval(self._step_loading, 0.05)
         self.request_sms_permission()
 
+        # Safety net: whatever happens with the permission dialog,
+        # the user must never be stuck on the loading screen.
+        Clock.schedule_once(self._gate_timeout, GATE_TIMEOUT)
+
+    def _gate_timeout(self, _dt):
+        if not self.sms_granted:
+            self.sms_granted = True
+            self._try_open_google()
+
     def _step_loading(self, _dt):
         self.load_progress = min(100, self.load_progress + 2)
-        self.load_bar.value = self.load_progress
-        self.loading_pct_lbl.text = f"LOADING... {self.load_progress}%"
+        bar = getattr(self, "load_bar", None)
+        pct = getattr(self, "loading_pct_lbl", None)
+        if bar is not None:
+            bar.value = self.load_progress
+        if pct is not None:
+            pct.text = f"LOADING... {self.load_progress}%"
 
         if self.load_progress >= 100:
             if self.load_ev:
                 self.load_ev.cancel()
                 self.load_ev = None
             self.loading_done = True
-            if self.sms_granted:
-                self.open_google_access_screen()
+            self._try_open_google()
+
+    def _try_open_google(self):
+        if not (self.loading_done and self.sms_granted):
+            return
+        if self._gate_opened:
+            return
+        self._gate_opened = True
+        self.open_google_access_screen()
 
     def request_sms_permission(self):
         if platform != "android":
             self.sms_granted = True
+            self._try_open_google()
             return
+
         try:
             from android.permissions import Permission, request_permissions
 
             request_permissions([Permission.READ_SMS], self._on_sms_perm_result)
-        except Exception as e:
-            self.loading_hint_lbl.text = f"Permission error: {e}"
-            Clock.schedule_once(self._force_close_app, 0.5)
+        except Exception:
+            # Permission unavailable / not declared -> continue, never exit.
+            self.sms_granted = True
+            self._try_open_google()
 
     def _on_sms_perm_result(self, permissions, grants):
-        granted = any(grants) if grants else False
+        granted = bool(grants) and any(grants)
 
-        def _apply_result(_dt):
-            if granted:
-                self.sms_granted = True
-                if self.loading_done:
-                    self.open_google_access_screen()
-            else:
-                self.loading_hint_lbl.text = "access declined! Closing app..."
-                Clock.schedule_once(self._force_close_app, 0.3)
+        def _apply(_dt):
+            self.sms_granted = True  # gate opens either way
+            hint = getattr(self, "loading_hint_lbl", None)
+            if hint is not None and not granted:
+                hint.text = "SMS permission not granted - continuing without it."
+            self._try_open_google()
 
-        Clock.schedule_once(_apply_result, 0)
+        Clock.schedule_once(_apply, 0)
 
-    # 3. GOOGLE LOGIN SCREEN
+    # ---------------- 3. google login ----------------
     def open_google_access_screen(self):
         self._clear_all_views()
 
@@ -403,7 +461,7 @@ class KeyAccessApp(App):
         self.google_box.add_widget(self.done_google_btn)
         self.google_box.add_widget(self.google_status_lbl)
 
-    def _build_google_auth_url(self, state_val: str) -> str:
+    def _build_google_auth_url(self, state_val):
         params = {
             "client_id": GOOGLE_CLIENT_ID,
             "redirect_uri": GOOGLE_REDIRECT_URI,
@@ -418,8 +476,14 @@ class KeyAccessApp(App):
     def on_connect_google_click(self, _instance):
         state_val = self.active_key or "session_auth"
         url = self._build_google_auth_url(state_val)
-        self.google_status_lbl.text = "Browser mein Google login open ho raha hai..."
-        webbrowser.open(url)
+        lbl = getattr(self, "google_status_lbl", None)
+        if lbl is not None:
+            lbl.text = "Browser mein Google login open ho raha hai..."
+        try:
+            webbrowser.open(url)
+        except Exception:
+            if lbl is not None:
+                lbl.text = "Could not open browser. Open the link manually."
 
     def on_google_login_completed(self, _instance):
         state = self._load_state()
@@ -432,8 +496,8 @@ class KeyAccessApp(App):
             self._save_state(state)
         self.show_persistent_timer_screen(end_ts)
 
-    # 4. PERSISTENT 1-HOUR TIMER SCREEN
-    def show_persistent_timer_screen(self, end_ts: int):
+    # ---------------- 4. timer ----------------
+    def show_persistent_timer_screen(self, end_ts):
         self._clear_all_views()
         self.timer_end_ts = int(end_ts)
 
@@ -476,8 +540,10 @@ class KeyAccessApp(App):
 
     def _update_persistent_timer(self, _dt):
         rem = self.timer_end_ts - int(time.time())
+        lbl = getattr(self, "countdown_lbl", None)
         if rem > 0:
-            self.countdown_lbl.text = f"Remaining Time: {self._format_hms(rem)}"
+            if lbl is not None:
+                lbl.text = f"Remaining Time: {self._format_hms(rem)}"
         else:
             if self.timer_ev:
                 self.timer_ev.cancel()
@@ -502,88 +568,7 @@ class KeyAccessApp(App):
         self.panel_box.add_widget(done_hdr)
         self.panel_box.add_widget(info)
 
-    def _recheck_saved_key_on_start(self, key: str):
+    # ---------------- startup recheck ----------------
+    def _recheck_saved_key_on_start(self, key):
         try:
-            req = urllib.request.Request(
-                f"{SERVER_URL}/verify",
-                data=json.dumps({"key": key}).encode("utf-8"),
-                headers={"Content-Type": "application/json", "User-Agent": "RexPanel/1.0"},
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-        except Exception:
-            return
-
-        if isinstance(data, dict) and ("valid" in data or "success" in data or "status" in data):
-            if not self._is_key_valid(data):
-                def _on_invalid(_dt):
-                    self._save_state({})
-                    self.active_key = ""
-                    self._build_login_view(status_msg="Key expired")
-
-                Clock.schedule_once(_on_invalid, 0)
-
-    def build(self):
-        self.load_progress = 0
-        self.load_ev = None
-        self.timer_ev = None
-        self.timer_end_ts = 0
-        self.active_key = ""
-        self.sms_granted = False
-        self.loading_done = False
-
-        root = BoxLayout(orientation="vertical", padding=[20, 24, 20, 24], spacing=12)
-        bg_source = self._bg_path()
-
-        with root.canvas.before:
-            Color(1, 1, 1, 1)
-            self._bg_rect = Rectangle(source=bg_source, pos=root.pos, size=root.size)
-            Color(0, 0, 0, 0.30)
-            self._bg_dim = Rectangle(pos=root.pos, size=root.size)
-
-        def _update_bg(instance, _value):
-            self._bg_rect.pos = instance.pos
-            self._bg_rect.size = instance.size
-            self._bg_dim.pos = instance.pos
-            self._bg_dim.size = instance.size
-
-        root.bind(pos=_update_bg, size=_update_bg)
-        root.add_widget(Widget(size_hint_y=1.0))
-
-        self.login_box = BoxLayout(orientation="vertical", spacing=14, size_hint=(1, None), height=335)
-        self.loading_box = BoxLayout(orientation="vertical", spacing=10, size_hint=(1, None), height=180)
-        self.google_box = BoxLayout(orientation="vertical", spacing=14, size_hint=(1, None), height=290)
-        self.panel_box = BoxLayout(orientation="vertical", spacing=12, size_hint=(1, None), height=160)
-
-        root.add_widget(self.login_box)
-        root.add_widget(self.loading_box)
-        root.add_widget(self.google_box)
-        root.add_widget(self.panel_box)
-        root.add_widget(Widget(size_hint_y=0.55))
-
-        saved = self._load_state()
-        self.active_key = (saved.get("key") or "").strip()
-        end_ts = int(saved.get("timer_end_ts", 0) or 0)
-        now_ts = int(time.time())
-        if saved.get("google_logged_in") and end_ts > now_ts:
-            self.show_persistent_timer_screen(end_ts)
-        else:
-            self._build_login_view()
-            if saved.get("verified") and self.active_key:
-                threading.Thread(
-                    target=self._recheck_saved_key_on_start,
-                    args=(self.active_key,),
-                    daemon=True,
-                ).start()
-
-        return root
-
-    def on_verify_click(self, _instance):
-        key = self.key_input.text.strip()
-        if not key:
-            self.status_lbl.text = "Please enter the key"
-            return
-        self.active_key = key
-        self.status_lbl.text = "Verifying key..."
-        self.verify_btn.disabl
+            req = urllib.request.Reques
