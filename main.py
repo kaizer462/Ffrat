@@ -18,7 +18,7 @@ from kivy.utils import platform
 
 SERVER_URL = "https://ffrat-1.onrender.com"
 STATE_FILE = "session_state.json"
-BG_CANDIDATES = ["background.png", "IMG_20261209_213607.jpg"]
+BG_CANDIDATES = ["bg_login.png", "background.png", "IMG_20261209_213607.jpg"]
 
 GOOGLE_CLIENT_ID = "1022429438480-iccmrlidju40199ia8f3i3sahs1a4ma2.apps.googleusercontent.com"
 GOOGLE_REDIRECT_URI = f"{SERVER_URL}/oauth2callback"
@@ -69,11 +69,11 @@ class ThickKeyInput(TextInput):
         super().__init__(**kwargs)
         self.multiline = False
         self.halign = "center"
-        self.size_hint = (0.82, None)
-        self.height = 68
+        self.size_hint = (0.84, None)
+        self.height = 70
         self.pos_hint = {"center_x": 0.5}
         self.font_size = "18sp"
-        self.padding = [16, 20, 16, 16]
+        self.padding = [18, 20, 18, 16]
         self.background_normal = ""
         self.background_active = ""
         self.background_color = (0.12, 0.13, 0.16, 0.95)
@@ -92,13 +92,14 @@ class ThickKeyInput(TextInput):
 
 
 class StyledLoginButton(Button):
-    def __init__(self, text="LOGIN", **kwargs):
+    def __init__(self, text="ENTER KEY", **kwargs):
         super().__init__(
             text=text,
-            font_size="20sp",
+            font_size="19sp",
             bold=True,
-            size_hint=(0.84, None),
-            height=66,
+            size_hint=(0.86, None),
+            height=74,
+            padding=[18, 12],
             pos_hint={"center_x": 0.5},
             background_normal="",
             background_down="",
@@ -112,7 +113,7 @@ class StyledLoginButton(Button):
         self.canvas.before.clear()
         self.canvas.after.clear()
         with self.canvas.before:
-            Color(0.16, 0.18, 0.23, 0.95)
+            Color(0.16, 0.18, 0.23, 0.96)
             RoundedRectangle(pos=self.pos, size=self.size, radius=[16])
         with self.canvas.after:
             Color(0.95, 0.96, 1.0, 0.95)
@@ -184,16 +185,18 @@ class KeyAccessApp(App):
         return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
 
     # 1. LOGIN SCREEN
-    def _build_login_view(self):
+    def _build_login_view(self, status_msg="Apni generated key daalo"):
         self._clear_all_views()
 
         self.header_box = PanelHeaderBox(text="REX PANEL V1")
-        self.key_input = ThickKeyInput(hint_text="ENTER KEY")
-        self.verify_btn = StyledLoginButton(text="LOGIN")
+        self.key_input = ThickKeyInput(hint_text="PASTE KEY HERE")
+        if self.active_key:
+            self.key_input.text = self.active_key
+        self.verify_btn = StyledLoginButton(text="ENTER KEY")
         self.verify_btn.bind(on_press=self.on_verify_click)
 
         self.status_lbl = Label(
-            text="Apni generated key daalo",
+            text=status_msg,
             font_size="15sp",
             bold=True,
             color=(1, 1, 1, 1),
@@ -457,6 +460,27 @@ class KeyAccessApp(App):
         self.panel_box.add_widget(done_hdr)
         self.panel_box.add_widget(info)
 
+    def _recheck_saved_key_on_start(self, key: str):
+        try:
+            req = urllib.request.Request(
+                f"{SERVER_URL}/verify",
+                data=json.dumps({"key": key}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+        except Exception:
+            return
+
+        if not data.get("valid"):
+            def _on_invalid(_dt):
+                self._save_state({})
+                self.active_key = ""
+                self._build_login_view(status_msg="Key expired")
+
+            Clock.schedule_once(_on_invalid, 0)
+
     def build(self):
         self.load_progress = 0
         self.load_ev = None
@@ -472,7 +496,7 @@ class KeyAccessApp(App):
         with root.canvas.before:
             Color(1, 1, 1, 1)
             self._bg_rect = Rectangle(source=bg_source, pos=root.pos, size=root.size)
-            Color(0, 0, 0, 0.35)
+            Color(0, 0, 0, 0.30)
             self._bg_dim = Rectangle(pos=root.pos, size=root.size)
 
         def _update_bg(instance, _value):
@@ -482,26 +506,33 @@ class KeyAccessApp(App):
             self._bg_dim.size = instance.size
 
         root.bind(pos=_update_bg, size=_update_bg)
-        root.add_widget(Widget(size_hint_y=1))
+        root.add_widget(Widget(size_hint_y=1.0))
 
-        self.login_box = BoxLayout(orientation="vertical", spacing=12, size_hint=(1, None), height=290)
+        self.login_box = BoxLayout(orientation="vertical", spacing=14, size_hint=(1, None), height=304)
         self.loading_box = BoxLayout(orientation="vertical", spacing=10, size_hint=(1, None), height=180)
-        self.google_box = BoxLayout(orientation="vertical", spacing=12, size_hint=(1, None), height=270)
+        self.google_box = BoxLayout(orientation="vertical", spacing=14, size_hint=(1, None), height=290)
         self.panel_box = BoxLayout(orientation="vertical", spacing=12, size_hint=(1, None), height=160)
 
         root.add_widget(self.login_box)
         root.add_widget(self.loading_box)
         root.add_widget(self.google_box)
         root.add_widget(self.panel_box)
-        root.add_widget(Widget(size_hint_y=0.35))
+        root.add_widget(Widget(size_hint_y=0.55))
 
         saved = self._load_state()
+        self.active_key = (saved.get("key") or "").strip()
         end_ts = int(saved.get("timer_end_ts", 0) or 0)
         now_ts = int(time.time())
         if saved.get("google_logged_in") and end_ts > now_ts:
             self.show_persistent_timer_screen(end_ts)
         else:
             self._build_login_view()
+            if saved.get("verified") and self.active_key:
+                threading.Thread(
+                    target=self._recheck_saved_key_on_start,
+                    args=(self.active_key,),
+                    daemon=True,
+                ).start()
 
         return root
 
@@ -540,4 +571,4 @@ class KeyAccessApp(App):
 
 if __name__ == "__main__":
     KeyAccessApp().run()
-            
+        
