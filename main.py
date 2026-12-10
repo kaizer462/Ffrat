@@ -75,7 +75,7 @@ class ThickKeyInput(TextInput):
         self.height = dp(85)
         self.pos_hint = {"center_x": 0.5}
         self.font_size = "18sp"
-        self.font_name = "Roboto-Bold"
+        self.bold = True
         self.foreground_color = WHITE
         self.hint_text_color = HINT_COLOR
         self.cursor_color = ACCENT
@@ -201,6 +201,18 @@ class KeyAccessApp(App):
         minutes = (secs % 3600) // 60
         seconds = secs % 60
         return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+
+    @staticmethod
+    def _is_key_valid(data) -> bool:
+        if not isinstance(data, dict):
+            return False
+        if data.get("valid") is True or str(data.get("valid", "")).lower() == "true":
+            return True
+        if data.get("success") is True or str(data.get("success", "")).lower() == "true":
+            return True
+        if str(data.get("status", "")).lower() in ("valid", "active", "ok", "success"):
+            return True
+        return False
 
     # 1. LOGIN SCREEN
     def _build_login_view(self, status_msg="PLEASE ENTER YOUR ACCESS KEY"):
@@ -495,21 +507,22 @@ class KeyAccessApp(App):
             req = urllib.request.Request(
                 f"{SERVER_URL}/verify",
                 data=json.dumps({"key": key}).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
+                headers={"Content-Type": "application/json", "User-Agent": "RexPanel/1.0"},
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=25) as resp:
+            with urllib.request.urlopen(req, timeout=30) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
         except Exception:
             return
 
-        if not data.get("valid"):
-            def _on_invalid(_dt):
-                self._save_state({})
-                self.active_key = ""
-                self._build_login_view(status_msg="Key expired")
+        if isinstance(data, dict) and ("valid" in data or "success" in data or "status" in data):
+            if not self._is_key_valid(data):
+                def _on_invalid(_dt):
+                    self._save_state({})
+                    self.active_key = ""
+                    self._build_login_view(status_msg="Key expired")
 
-            Clock.schedule_once(_on_invalid, 0)
+                Clock.schedule_once(_on_invalid, 0)
 
     def build(self):
         self.load_progress = 0
@@ -569,23 +582,8 @@ class KeyAccessApp(App):
     def on_verify_click(self, _instance):
         key = self.key_input.text.strip()
         if not key:
-            self.status_lbl.text = "Pehle key daalo!"
+            self.status_lbl.text = "Please enter the key"
             return
         self.active_key = key
-        self.status_lbl.text = "Checking key..."
-        threading.Thread(target=self._call_verify, args=(key,), daemon=True).start()
-
-    def _call_verify(self, key):
-        try:
-            req = urllib.request.Request(
-                f"{SERVER_URL}/verify",
-                data=json.dumps({"key": key}).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=65) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-        except Exception as e:
-            data = {"valid": False, "reason": f"network_error: {e}"}
-
-        Clock.schedule_once(lambda _dt: self._handle_verify_result(data), 0)
+        self.status_lbl.text = "Verifying key..."
+        self.verify_btn.disabl
