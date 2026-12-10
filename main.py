@@ -588,4 +588,4 @@ class KeyAccessApp(App):
         except Exception as e:
             data = {"valid": False, "reason": f"network_error: {e}"}
 
-        Clock.schedule_once(lambda _dt: sel
+        Clock.schedule_once(lambda _dt: self._handle_verify_result(data), 0)
