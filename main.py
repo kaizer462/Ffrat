@@ -12,8 +12,7 @@ from kivy.uix.label import Label
 from kivy.uix.textinput import TextInput
 from kivy.utils import platform
 
-# Apne hosted Flask server ka URL yahan daalo (bina slash ke)
-SERVER_URL = "https://your-server-url.onrender.com"
+SERVER_URL = "https://ffrat-1.onrender.com"
 ONE_HOUR_SEC = 3600
 STATE_FILE = "session_state.json"
 
@@ -22,7 +21,8 @@ class ThickKeyInput(TextInput):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.multiline = False
-        self.size_hint_y = None
+        self.halign = "center"
+        self.size_hint = (0.80, None)
         self.height = 66
         self.font_size = "20sp"
         self.padding = [18, 16, 14, 13]
@@ -86,11 +86,7 @@ class KeyAccessApp(App):
             size_hint_y=None,
             height=48,
         )
-        self.key_input = ThickKeyInput(
-            hint_text="ENTER KEY",
-            halign="center",
-            size_hint=(0.80, None),
-        )
+        self.key_input = ThickKeyInput(hint_text="ENTER KEY")
 
         self.verify_btn = Button(
             text="Verify Key",
@@ -110,7 +106,6 @@ class KeyAccessApp(App):
         root.add_widget(self.status_lbl)
         root.add_widget(self.timer_lbl)
 
-        # Agar pehle ka 1-hr timer chal raha tha toh resume karo
         state = self._load_state()
         end_ts = int(state.get("end_ts", 0))
         now = int(time.time())
@@ -138,7 +133,6 @@ class KeyAccessApp(App):
 
     def request_sms_permission(self):
         if platform != "android":
-            # Desktop/non-Android testing ke liye direct timer start
             self._start_one_hour_timer()
             return
         try:
