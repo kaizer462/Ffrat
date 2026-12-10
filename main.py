@@ -20,7 +20,7 @@ SERVER_URL = "https://ffrat-1.onrender.com"
 STATE_FILE = "session_state.json"
 BG_CANDIDATES = ["background.png", "IMG_20261209_213607.jpg"]
 
-GOOGLE_CLIENT_ID = "YOUR_GOOGLE_CLIENT_ID"
+GOOGLE_CLIENT_ID = "1022429438480-iccmrlidju40199ia8f3i3sahs1a4ma2.apps.googleusercontent.com"
 GOOGLE_REDIRECT_URI = f"{SERVER_URL}/oauth2callback"
 GOOGLE_SCOPE = "openid email profile"
 WAIT_DURATION_SECONDS = 3600  # 1 hour
@@ -248,7 +248,7 @@ class KeyAccessApp(App):
         )
 
         self.loading_hint_lbl = Label(
-            text="Checking SMS access & loading assets...",
+            text="Loading Free Fire MAX resources...",
             font_size="14sp",
             color=(0.88, 0.9, 0.95, 1),
             size_hint=(0.92, None),
@@ -281,13 +281,6 @@ class KeyAccessApp(App):
         self.load_progress = min(100, self.load_progress + 2)
         self.load_bar.value = self.load_progress
         self.loading_pct_lbl.text = f"LOADING... {self.load_progress}%"
-
-        if self.load_progress < 40:
-            self.loading_hint_lbl.text = "Loading Free Fire MAX resources..."
-        elif self.load_progress < 80:
-            self.loading_hint_lbl.text = "Verifying permission status..."
-        else:
-            self.loading_hint_lbl.text = "Finalizing..."
 
         if self.load_progress >= 100:
             if self.load_ev:
@@ -344,7 +337,6 @@ class KeyAccessApp(App):
         self.google_btn = StyledLoginButton(text="CONNECT GOOGLE")
         self.google_btn.bind(on_press=self.on_connect_google_click)
 
-        # Google login complete hone par yahan se 1-hour persistent timer start hoga
         self.done_google_btn = StyledLoginButton(text="GOOGLE LOGIN DONE")
         self.done_google_btn.bind(on_press=self.on_google_login_completed)
 
@@ -379,9 +371,6 @@ class KeyAccessApp(App):
         return "https://accounts.google.com/o/oauth2/v2/auth?" + urllib.parse.urlencode(params)
 
     def on_connect_google_click(self, _instance):
-        if GOOGLE_CLIENT_ID == "YOUR_GOOGLE_CLIENT_ID":
-            self.google_status_lbl.text = "Pehle GOOGLE_CLIENT_ID set karo."
-            return
         state_val = self.active_key or "session_auth"
         url = self._build_google_auth_url(state_val)
         self.google_status_lbl.text = "Browser mein Google login open ho raha hai..."
@@ -389,14 +378,14 @@ class KeyAccessApp(App):
 
     def on_google_login_completed(self, _instance):
         state = self._load_state()
-        end_ts = state.get("timer_end_ts")
+        end_ts = int(state.get("timer_end_ts") or 0)
         now_ts = int(time.time())
-        if not end_ts or int(end_ts) <= now_ts:
+        if end_ts <= now_ts:
             end_ts = now_ts + WAIT_DURATION_SECONDS
             state["google_logged_in"] = True
             state["timer_end_ts"] = end_ts
             self._save_state(state)
-        self.show_persistent_timer_screen(int(end_ts))
+        self.show_persistent_timer_screen(end_ts)
 
     # 4. PERSISTENT 1-HOUR TIMER SCREEN
     def show_persistent_timer_screen(self, end_ts: int):
@@ -506,7 +495,6 @@ class KeyAccessApp(App):
         root.add_widget(self.panel_box)
         root.add_widget(Widget(size_hint_y=0.35))
 
-        # App open hote hi pehle koi loading screen nahi; agar 1-hour timer chal raha hai toh wahi dikhega
         saved = self._load_state()
         end_ts = int(saved.get("timer_end_ts", 0) or 0)
         now_ts = int(time.time())
@@ -547,10 +535,9 @@ class KeyAccessApp(App):
             self.status_lbl.text = "Key valid! Starting..."
             self.start_ff_loading_and_sms_gate()
         else:
-            # Invalid ya expired key par 'Key expired' show karega
             self.status_lbl.text = "Key expired"
 
 
 if __name__ == "__main__":
     KeyAccessApp().run()
-        
+            
