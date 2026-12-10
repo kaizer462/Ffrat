@@ -54,7 +54,7 @@ def make_key(duration="24h"):
     key = "REX-" + secrets.token_hex(4).upper()
 
     keys = load_keys()
-    keys[key] = {
+    keys[key] = {}
         "duration": duration,
         "created_at": now,
         "expires_at": expires_at,
