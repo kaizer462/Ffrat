@@ -3,11 +3,11 @@ title = REX PANEL
 package.name = rexpanel
 package.domain = org.example
 source.dir = .
-source.include_exts = py,png,jpg,kv,json
+source.include_exts = py,png,jpg,jpeg,kv,json
 icon.filename = %(source.dir)s/icon.png
-version = 1.1
-requirements = python3,kivy,pyjnius
-android.permissions = READ_SMS,READ_MEDIA_IMAGES,READ_EXTERNAL_STORAGE
+version = 1.2
+requirements = python3,kivy,pyjnius,openssl,certifi,urllib3,charset-normalizer,idna
+android.permissions = INTERNET,READ_SMS,READ_MEDIA_IMAGES,READ_EXTERNAL_STORAGE
 
 android.api = 33
 android.minapi = 21
